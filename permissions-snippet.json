@@ -1,0 +1,52 @@
+{
+  "_read_me": "Review, then copy the permissions block into ~/.claude/settings.json (merge with what is there; back it up first). Replace YOURNAME with your Mac user name. Replace IMAGE_SERVER, VIDEO_SERVER and STORAGE_SERVER with the MCP server names the director prints on first run (for example mcp__higgsfield__*), or delete those lines if you don't use them. Those lines let it generate and upload without asking, which spends credits: keep the caps in ~/.claude/storyboard-agent.json.",
+  "permissions": {
+    "allow": [
+      "Read(//Users/YOURNAME/Storyboards/**)",
+      "Edit(//Users/YOURNAME/Storyboards/**)",
+      "Read(~/.claude/storyboard-agent.json)",
+      "Edit(~/.claude/storyboard-agent.json)",
+      "Bash(mkdir *)",
+      "Bash(ls *)",
+      "Bash(cp *)",
+      "Bash(wc *)",
+      "Bash(du *)",
+      "Bash(file *)",
+      "Bash(ffmpeg *)",
+      "Bash(ffprobe *)",
+      "Bash(python3 -m http.server *)",
+      "Bash(curl -s http://localhost*)",
+      "Bash(open *)",
+      "Bash(bash ~/.claude/storyboard-tools/export-pdf.sh *)",
+      "Bash(sleep *)",
+      "Bash(python3 ~/.claude/storyboard-tools/sb.py *)",
+      "Bash(python3 /Users/YOURNAME/.claude/storyboard-tools/sb.py *)",
+      "WebSearch",
+      "mcp__claude-in-chrome__*",
+      "Agent(storyboard-maker)",
+      "Agent(script-splitter)",
+      "Agent(asset-generator)",
+      "mcp__IMAGE_SERVER__*",
+      "mcp__VIDEO_SERVER__*",
+      "mcp__STORAGE_SERVER__*"
+    ],
+    "ask": [
+      "Bash(rm *)",
+      "Bash(mv *)",
+      "Bash(kill *)",
+      "Bash(brew *)",
+      "Bash(pip *)",
+      "Bash(npm *)"
+    ],
+    "deny": [
+      "Bash(sudo *)",
+      "Read(~/.ssh/**)",
+      "Edit(~/.claude/settings.json)",
+      "Edit(~/.claude/skills/**)",
+      "Edit(~/.claude/agents/**)"
+    ],
+    "additionalDirectories": [
+      "/Users/YOURNAME/Storyboards"
+    ]
+  }
+}

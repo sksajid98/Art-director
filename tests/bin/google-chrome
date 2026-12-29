@@ -1,0 +1,4 @@
+#!/bin/bash
+# Fake Chrome for the dry run: writes a small valid PDF.
+for a in "$@"; do case "$a" in --print-to-pdf=*) out="${a#--print-to-pdf=}";; esac; done
+python3 -c "import sys;open(sys.argv[1],'wb').write(b'%PDF-1.4\n'+b'%'*3000+b'\n%%EOF\n')" "$out"
