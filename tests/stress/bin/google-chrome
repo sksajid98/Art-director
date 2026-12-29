@@ -1,0 +1,4 @@
+#!/bin/bash
+# Fake Chrome for the stress test: asks the 'pdf' mock server, so PDF export can drop too.
+for a in "$@"; do case "$a" in --print-to-pdf=*) out="${a#--print-to-pdf=}";; esac; done
+exec python3 "$(dirname "$0")/../mockmcp.py" pdf render --out "$out"
