@@ -9,10 +9,8 @@ ap.add_argument("--workdir", default="/tmp/art-director-stress"); a = ap.parse_a
 W = os.path.join(a.workdir, f"{a.mode}-take{a.take}"); shutil.rmtree(W, ignore_errors=True)
 R, HOME, CD = W + "/root", W + "/home", W + "/chaos"
 for d in (R, HOME + "/.claude", CD): os.makedirs(d)
-SB = os.path.join(T, "..", "..", "sb.py")
-if a.mode == "fixed":   # proposed fix, applied to a COPY only
-    SB = W + "/sb_fixed.py"
-    subprocess.run(["patch", "-s", "-o", SB, os.path.join(T, "..", "..", "sb.py"), os.path.join(T, "fix-sb.patch")], check=True)
+# fixed = the current sb.py + asset-generator.md v2 behaviour; spec = the first version (legacy/sb_v1.py)
+SB = os.path.join(T, "..", "..", "sb.py") if a.mode == "fixed" else os.path.join(T, "legacy", "sb_v1.py")
 json.dump({"root": R, "words_per_second": 2.5, "image_tool": "flow", "video_tool": "video",
            "push_to": ["drive", "figma"], "max_images_per_script": 20, "max_videos_per_script": 10},
           open(HOME + "/.claude/storyboard-agent.json", "w"))
@@ -58,6 +56,11 @@ for j in jobs:
         sb("render", n); sb("export", n)
         q = json.loads(sb("qa", n).stdout)
         if q["score"] == 100: break
+        if a.mode == "fixed" and all("PDF" in x for x in q["failed"]):   # director 5b: a drop, not the maker
+            for _ in range(10):
+                if py(T + "/mockmcp.py", "pdf", "ping").returncode == 0: break
+            sb("export", n); q = json.loads(sb("qa", n).stdout)
+            if q["score"] == 100: break
     qa1[j["num"]] = q
     if q["score"] < 100:
         sb("stage", n, "issues", "--note", "; ".join(q["failed"])); issues.append(j["num"]); continue

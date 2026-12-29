@@ -15,7 +15,9 @@ You get Sajid's whole message (1–10+ scripts) and the root folder.
    where a script clearly begins and has none; never change any other text). Keep
    field lines as they are: `Product:`, `Reference:` (files or links, comma separated),
    `Search:` (sites), `Frames:` (his own frame images), `Style:` (e.g. clay motion; leave
-   it out for the house style), `Notes:`, `Length:`.
+   it out for the house style), `Notes:`, `Length:`. His own instructions for one board
+   (e.g. "Board 4: noir look, all wide shots") go under that script as `Notes:` lines,
+   word for word; text before the first marker becomes notes of the first script.
 3. Run `$SB split <that file>`. It is safe to run twice: it never duplicates a job.
 4. Check: number of jobs created + already existing = number of scripts he sent.
    Read each `02_edit/script.md` and confirm no script swallowed the next one.

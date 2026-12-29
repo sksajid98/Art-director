@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Stand-in for asset-generator on ONE approved job, talking to mockmcp.py.
   --mode spec : follows asset-generator.md as written today (a drop is just a failed try)
-  --mode fixed: the proposed fix (wait for reconnect, health check, resume ledger, push ledger)
+  --mode fixed: asset-generator.md v2 (wait for reconnect, .part files, resume ledger, push ledger)
 Exit 9 = simulated crash (CRASH_AT global call numbers). Usage:
   driver.py --mode spec|fixed --sb SB --root R --job N --folder F --mock MOCK"""
 import argparse, json, os, shutil, subprocess, sys, time
@@ -54,10 +54,12 @@ def run_kind(kind, server):
             r = sb("asset", a.job, kind, str(n), "start")
             if r.returncode in (3, 4, 5): break
             rec = json.loads(r.stdout) if r.stdout.strip().startswith("{") else {}
-            if a.mode == "fixed" and os.path.exists(out) and ok_deep(out):
-                sb("asset", a.job, kind, str(n), "done", "--file", out); say(f"{kind} {n}: kept file made before a drop/crash"); break
+            landed = [p for p in (out, out + ".part") if a.mode == "fixed" and os.path.exists(p) and ok_deep(p)]
+            if landed:
+                sb("asset", a.job, kind, str(n), "done", "--file", landed[0]); say(f"{kind} {n}: kept file made before a drop/crash"); break
+            tgt = out + ".part" if a.mode == "fixed" else out
             if kind == "image":
-                c = mock(server, "generate", "--prompt", f"STYLE[{s.get('style')}] {s.get('frame')}", "--out", out,
+                c = mock(server, "generate", "--prompt", f"STYLE[{s.get('style')}] {s.get('frame')}", "--out", tgt,
                          "--job", a.job, "--shot", str(n))
             else:
                 jid = rec.get("job_id") if a.mode == "fixed" else None
@@ -74,11 +76,11 @@ def run_kind(kind, server):
                         if a.mode == "fixed": sb("asset", a.job, kind, str(n), "jobid", "--msg", jid)
                 if jid:
                     for _ in range(20):                        # poll every 15 s, up to 5 min
-                        c = mock(server, "poll", "--id", jid, "--out", out)
+                        c = mock(server, "poll", "--id", jid, "--out", tgt)
                         if c.returncode != 0 or json.loads(c.stdout).get("status") == "ready": break
                         sleep(15)
             if c.returncode == 0:
-                d = sb("asset", a.job, kind, str(n), "done", "--file", out)
+                d = sb("asset", a.job, kind, str(n), "done", "--file", tgt)
                 if d.returncode == 0: break
                 rec = json.loads(sb("asset", a.job, kind, str(n), "check").stdout or "{}")
                 sleep({1: 10, 2: 30}.get(rec.get("tries", 0), 0)); continue

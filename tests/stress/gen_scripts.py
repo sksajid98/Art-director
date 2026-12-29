@@ -7,7 +7,7 @@ D = os.path.dirname(os.path.abspath(__file__))
 PRODUCTS = ["Mango Juice", "Oat Bites", "Herbal Tea", "Ginger Shots", "Berry Mix", "Millet Flakes",
             "Coconut Water", "Turmeric Latte", "Seed Bar", "Amla Candy"]
 NAMES = ["Rohan", "Priya", "Dadi", "Arjun", "Meera", "Kabir", "Isha", "Tara", "Vikram", "Zoya"]
-W = lambda t: re.findall(r"[\w']+", t.lower())
+W = lambda t: re.findall(r"[\w'\u0900-\u0dff]+", t.lower())   # same word rule as sb.py
 out, exp = [], []
 for i in range(1, 51):
     p, n, k = PRODUCTS[i % 10], NAMES[(i * 3) % 10], i % 10

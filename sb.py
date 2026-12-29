@@ -83,7 +83,8 @@ def log(root, msg):
 
 
 def words(text):
-    return re.findall(r"[\w']+", text.lower())
+    # \w alone splits Bengali/Hindi words at vowel signs (সকালে -> 2 words), doubling shot time.
+    return re.findall(r"[\w'\u0900-\u0dff]+", text.lower())
 
 
 LABEL_RE = re.compile(r"^\s*(VO|V\.O\.|CTA|[A-Z][A-Za-z ]{0,20})\s*:\s*")
@@ -176,13 +177,19 @@ FIELD_RE = re.compile(r"^\s*(reference|references|ref|search|sites?|frames?|note
 
 
 def split_batch(text):
-    blocks, cur = [], None
+    blocks, cur, pre = [], None, []
+    has_marker = any(SPLIT_RE.match(l) for l in text.splitlines())
     for line in text.splitlines():
         m = SPLIT_RE.match(line)
+        if cur is None and has_marker and not m:
+            if line.strip() and line.strip() != "---":
+                pre.append(line.strip())   # e.g. "Board 1. Noir look, all wide shots" -> notes
+            continue
         if m or line.strip() == "---":
             if cur and "".join(cur["lines"]).strip():
                 blocks.append(cur)
-            cur = {"title": (m.group(1).strip() if m else ""), "lines": []}
+            cur = {"title": (m.group(1).strip() if m else ""), "lines": [f"Notes: {p}" for p in pre]}
+            pre = []
             continue
         if cur is None:
             cur = {"title": "", "lines": []}
@@ -394,11 +401,17 @@ def c_export(a):
 def ok_file(p, min_bytes=200):
     if not os.path.isfile(p) or os.path.getsize(p) < min_bytes:
         return False
-    ext = os.path.splitext(p)[1].lower()
+    ext = os.path.splitext(p[:-5] if p.endswith(".part") else p)[1].lower()
     if ext not in MAGIC:
         return True
-    head = open(p, "rb").read(64)
-    return any(m in head for m in MAGIC[ext])
+    data = open(p, "rb").read()
+    if not any(m in data[:64] for m in MAGIC[ext]):
+        return False
+    # A file cut off by a dropped connection keeps its header, so also check its END.
+    tail = {".png": lambda d: d.endswith(b"IEND\xaeB`\x82"), ".jpg": lambda d: d.rstrip(b"\x00").endswith(b"\xff\xd9"),
+            ".jpeg": lambda d: d.rstrip(b"\x00").endswith(b"\xff\xd9"), ".pdf": lambda d: b"%%EOF" in d[-1024:],
+            ".mp4": lambda d: b"moov" in d, ".mov": lambda d: b"moov" in d}.get(ext)
+    return tail(data) if tail else True
 
 
 def c_checkfile(a):
@@ -470,8 +483,13 @@ def c_stage(a):
             sys.exit("REFUSED: no user OK yet; images and videos wait for approval")
         if a.to == "review" and (st.get("score") is None):
             sys.exit("REFUSED: run qa before showing the board")
+        if a.to == "review" and st.get("score") != 100:
+            sys.exit(f"REFUSED: QA is {st.get('score')}, not 100; fix it or set stage issues")
         if STAGE_PCT[a.to] < cur and not a.redo:
-            sys.exit(f"REFUSED: {a.to} is behind {st['stage']} (use --redo to go back)")
+            if not (a.resume and st["stage"] in ("images", "videos")):
+                sys.exit(f"REFUSED: {a.to} is behind {st['stage']} (use --redo to go back)")
+            print(f"RESUME at {st['stage']}")
+            return
         st["stage"] = a.to
     if a.note:
         st.setdefault("notes", []).append(a.note)
@@ -502,17 +520,20 @@ def c_asset(a):
     c = cfg(a.root)
     j = job(c["root"], a.job)
     st = state(j)
-    key = f"{a.kind}:{int(a.shot):02d}"
+    key = f"push:{a.shot}" if a.kind == "push" else f"{a.kind}:{int(a.shot):02d}"
     rec = st["assets"].get(key, {"tries": 0})
     if a.status == "check":
         print(json.dumps(rec))
         sys.exit(0 if rec.get("status") == "done" else 1)
-    cap = c["max_images_per_script"] if a.kind == "image" else c["max_videos_per_script"]
+    cap = {"image": c["max_images_per_script"], "video": c["max_videos_per_script"]}.get(a.kind, 10**9)
     done = sum(1 for k, v in st["assets"].items() if k.startswith(a.kind) and v.get("status") == "done")
     if a.status == "start":
         if rec.get("status") == "done":
             print("SKIP already done")
             sys.exit(3)
+        if rec.get("status") == "running":  # we crashed mid-call: not the tool's fault, no try used
+            print(json.dumps(dict(rec, resume=True)))
+            sys.exit(0)
         if done >= cap:
             print(f"STOP cap reached ({done}/{cap})")
             sys.exit(4)
@@ -522,17 +543,29 @@ def c_asset(a):
         rec["tries"] += 1
         rec["status"] = "running"
     elif a.status == "done":
-        if not a.file or not ok_file(a.file, 1000):
+        if a.kind == "push":
+            rec.update(status="done", file=a.file or "", link=a.msg or "")
+        elif not a.file or not ok_file(a.file, 1000):
             rec["status"] = "failed"
             rec["error"] = "file missing or not a valid image/video"
             st["assets"][key] = rec
             save_json(state_path(j), st)
             print("BAD file; recorded as failed")
             sys.exit(1)
-        rec.update(status="done", file=os.path.relpath(a.file, j["folder"]))
+        else:
+            final = a.file[:-5] if a.file.endswith(".part") else a.file
+            if final != a.file:
+                os.replace(a.file, final)   # only a complete file ever takes the real name
+            rec.update(status="done", file=os.path.relpath(final, j["folder"]))
         rec.pop("error", None)
     elif a.status == "failed":
         rec.update(status="failed", error=a.msg or "unknown")
+    elif a.status == "lost":  # connection dropped: wait for it to come back, no try used
+        rec["tries"] = max(0, rec["tries"] - 1)
+        rec["drops"] = rec.get("drops", 0) + 1
+        rec.update(status="pending", error="connection lost: " + (a.msg or ""))
+    elif a.status == "jobid":  # async tool (video): keep the job id so a resume polls it, not re-pays
+        rec["job_id"] = a.msg
     st["assets"][key] = rec
     save_json(state_path(j), st)
     write_status(j)
@@ -548,8 +581,8 @@ def c_next(a):
     todo = {"split": "maker: study reference", "reference": "maker: write shots.json, then sb.py time",
             "timing": "maker: draw frames", "frames": "sb.py render + export + qa",
             "board": "head: show board, set stage review", "review": "wait for user's OK",
-            "approved": "asset-generator: images", "images": "asset-generator: videos",
-            "videos": "asset-generator: push", "pushed": "done", "issues": "done (see STATUS.md)",
+            "approved": "asset-generator: images", "images": "asset-generator (resumes images, then videos)",
+            "videos": "asset-generator (resumes videos, then push)", "pushed": "done", "issues": "done (see STATUS.md)",
             "waiting": "sb.py split"}
     out = [{"job": j["num"], "slug": j["slug"], "stage": state(j)["stage"],
             "next": todo.get(state(j)["stage"], "?")} for j in jobs(c["root"])]
@@ -614,10 +647,12 @@ def main():
         p = sp.add_parser(name); p.add_argument("job"); p.set_defaults(fn=fn)
     p = sp.add_parser("stage"); p.add_argument("job"); p.add_argument("to")
     p.add_argument("--note"); p.add_argument("--redo", action="store_true")
-    p.add_argument("--by-user", action="store_true"); p.set_defaults(fn=c_stage)
+    p.add_argument("--by-user", action="store_true")
+    p.add_argument("--resume", action="store_true", help="asset-generator restart: OK if already past this stage")
+    p.set_defaults(fn=c_stage)
     p = sp.add_parser("error"); p.add_argument("job"); p.add_argument("step"); p.add_argument("msg"); p.set_defaults(fn=c_error)
-    p = sp.add_parser("asset"); p.add_argument("job"); p.add_argument("kind", choices=["image", "video"])
-    p.add_argument("shot"); p.add_argument("status", choices=["check", "start", "done", "failed"])
+    p = sp.add_parser("asset"); p.add_argument("job"); p.add_argument("kind", choices=["image", "video", "push"])
+    p.add_argument("shot"); p.add_argument("status", choices=["check", "start", "done", "failed", "lost", "jobid"])
     p.add_argument("--file"); p.add_argument("--msg"); p.set_defaults(fn=c_asset)
     p = sp.add_parser("checkfile"); p.add_argument("path"); p.add_argument("--min-bytes", type=int, default=200)
     p.set_defaults(fn=c_checkfile)

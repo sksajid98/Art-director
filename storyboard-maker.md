@@ -34,6 +34,11 @@ script itself names a style (e.g. "clay motion", "claymation", "3D", "live actio
 "anime"), use that style for the frames and prompts, keep the same 3-column board,
 and write the switch in reference-notes.md. Otherwise `style` stays `house`.
 
+**His per-board instructions.** The job's `notes` (e.g. a palette, a look like noir or
+watercolour, "all wide shots", "supers in caps") apply to THIS board only: put them in
+this board's style block, cameras and supers, and list them in reference-notes.md.
+Never carry one board's notes into another board.
+
 **Reference only when he gives one.** Study a reference only if the job lists one
 (`Reference:` file or link, or `Search:` sites he named):
 - Video: `ffprobe -v error -show_entries format=duration -of csv=p=0 "<file>"`, then

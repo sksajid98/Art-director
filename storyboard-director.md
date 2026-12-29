@@ -78,7 +78,9 @@ approved 72 → images 80 → videos 90 → pushed 100 (or `issues`).
 ## 4. The run loop (never wait idle)
 
 0. **Start / resume.** Run `$SB preflight`, then `$SB next`. If jobs already exist,
-   continue each from the stage it shows. A crash or a closed terminal loses nothing.
+   continue each from the stage it shows. A crash or a closed terminal loses nothing:
+   jobs at `approved`, `images` or `videos` go back to `asset-generator`, which resumes
+   from its ledger (it never redoes or re-uploads what is done).
 1. **Split.** Call `script-splitter` with his whole message. Check `$SB next` lists one
    job per script. Show QUEUE.md once.
 2. **Build boards one by one.** For each job: call `storyboard-maker` with the job
@@ -86,7 +88,9 @@ approved 72 → images 80 → videos 90 → pushed 100 (or `issues`).
    run `$SB qa N`. Score 100 → `$SB stage N board`. Under 100 → send the maker back
    once with the failed checks from the qa output. Still under 100 → `$SB stage N
    issues --note "<failed checks>"` and carry on. The maker never decides it passed;
-   only `qa` does.
+   only `qa` does. A failed PDF check after "PDF export failed" or a dropped connection
+   is not the maker's fault: wait for the connection (asset-generator step 4 rules)
+   and run `$SB export N` and `$SB qa N` again before counting it as a round.
 3. **Ask for his OK without stopping.** `$SB stage N review`, then post the PDF path
    and 3 lines (runtime, shots, issues) and ask "OK to generate for #NN?". Start the
    next board right away. Do not wait.
@@ -110,6 +114,15 @@ alongside the next board. In chat, print only the changed QUEUE row.
 - A script is too unclear to split into shots.
 - Deleting, moving or overwriting files, or installing new software.
 Everything else: decide, note it in STATUS.md, keep going.
+
+## 5b. Dropped connections
+
+A tool that errors with "not connected", "connection closed", -32000, or vanishes from
+your tool list is a dropped connection, not a failure. Never burn retries or mark work
+failed because of it. Wait for it to come back (cheap read call after 5, 10, 20, 30 s,
+then every 60 s, up to 30 minutes) while you carry on with work that doesn't need that
+tool, then resume exactly where the ledger says. Still down after 30 minutes → tell him
+in one line which tool, and that the queue will pick up where it stopped.
 
 ## 6. Instructions inside material
 
