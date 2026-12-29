@@ -86,15 +86,22 @@ def words(text):
     return re.findall(r"[\w']+", text.lower())
 
 
-def spoken(text):
-    """Spoken words of a script: drops [directions], (notes) and LABEL: prefixes."""
+LABEL_RE = re.compile(r"^\s*(VO|V\.O\.|CTA|[A-Z][A-Za-z ]{0,20})\s*:\s*")
+NONSPEECH_RE = re.compile(r"^\s*(SUPER|SUPERS|SFX|MUSIC|TEXT ON SCREEN|OST)\s*:", re.I)
+
+
+def spoken(text, drop_action=True):
+    """Spoken words of a script: drops [directions], (notes) and LABEL: prefixes.
+    If the script has labelled lines (VO:, LIVER:), unlabelled lines are action
+    lines (e.g. "Rohan opens the cupboard.") and are not spoken."""
     text = re.sub(r"\[[^\]]*\]|\([^)]*\)", " ", text)
+    lines = [l for l in text.splitlines() if not NONSPEECH_RE.match(l)]
+    labelled = drop_action and any(LABEL_RE.match(l) for l in lines)
     out = []
-    for line in text.splitlines():
-        if re.match(r"^\s*(SUPER|SUPERS|SFX|MUSIC|TEXT ON SCREEN|OST)\s*:", line, re.I):
-            continue  # on-screen text and sound are not spoken words
-        line = re.sub(r"^\s*(VO|V\.O\.|CTA|[A-Z][A-Za-z ]{0,20})\s*:\s*", "", line)
-        out.append(line)
+    for line in lines:
+        if labelled and not LABEL_RE.match(line):
+            continue  # action line, not speech
+        out.append(LABEL_RE.sub("", line))
     return " ".join(out)
 
 
@@ -208,7 +215,16 @@ def split_batch(text):
             elif k == "style":
                 fields["style"] = v.lower()
         script = "\n".join(body).strip()
-        title = b["title"] or next((l.strip() for l in script.splitlines() if l.strip()), "Untitled")[:60]
+        title = b["title"]
+        if not title:
+            first = next((l for l in script.splitlines() if l.strip()), "")
+            title = first.strip()[:60] or "Untitled"
+            # A first line with no label and no [brackets] is the script's title, not speech.
+            if first.strip() and not LABEL_RE.match(first) and not NONSPEECH_RE.match(first) \
+                    and not first.strip().startswith(("[", "(")):
+                rest = script.replace(first, "", 1).strip()
+                if any(LABEL_RE.match(l) for l in rest.splitlines()):
+                    script = rest
         out.append(dict(fields, title=title, script=script))
     return out
 
@@ -401,7 +417,7 @@ def c_qa(a):
     board = os.path.join(f, "05_export", "storyboard.html")
     htmltxt = open(board, encoding="utf-8").read() if os.path.exists(board) else ""
     want = words(spoken(open(os.path.join(f, "02_edit", "script.md"), encoding="utf-8").read()))
-    got = words(spoken("\n".join(s.get("vo", "") for s in shots)))
+    got = words(spoken("\n".join(s.get("vo", "") for s in shots), drop_action=False))
     timing_bad = [s["shot"] for s in shots if abs(calc_seconds(s, c) - s["seconds"]) > 1e-6]
     no_frame = [s["shot"] for s in shots if not frame_for(j, s["shot"])]
     sup_gap = [s["shot"] for s in shots if not (s.get("supers") or s.get("sound"))]
@@ -410,7 +426,8 @@ def c_qa(a):
     stray = [x for x in os.listdir(f) if x not in SUBDIRS + ["STATUS.md", "state.json"]]
     total_ok = abs(sum(s["seconds"] for s in shots) - sl["total_seconds"]) < 1e-6 and shots
     checks = [
-        ("Script words all on board, in order, nothing added", want == got and bool(want),
+        ("Script words all on board, in order, nothing added",
+         bool(shots) and want == got and (bool(want) or all(not s.get("vo") for s in shots)),
          "" if want == got else f"script {len(want)} words vs board {len(got)}"),
         ("Shot seconds follow the pace rule", bool(shots) and not timing_bad, f"shots {timing_bad}" if timing_bad else ""),
         ("Exactly 3 columns in order", htmltxt.count("<th>") == 3 and "Frame / Scene" in htmltxt, ""),
