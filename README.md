@@ -1,8 +1,8 @@
 # Storyboard agent team for Claude Code
 
-[![Watch the 37-second explainer](media/art-director-explainer-poster.png)](media/art-director-explainer.mp4)
+[![Art Director explainer, 37 seconds](media/art-director-preview.webp)](media/art-director-explainer.mp4)
 
-▶ [Watch the 37-second explainer (MP4)](media/art-director-explainer.mp4)
+▶ [Full-quality video, 1080p (MP4)](media/art-director-explainer.mp4)
 
 ![How Art Director works](media/art-director-workflow.png)
 
